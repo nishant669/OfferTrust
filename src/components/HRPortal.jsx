@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
-import { BadgeCheck, Building2, FilePlus2, Globe } from 'lucide-react';
+import { useMemo } from 'react';
+import { BadgeCheck, Globe } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { getBadgeClasses } from '../utils/formatters';
 import { HRCompetingChecker } from './HRCompetingChecker';
+import { HROfferIssueForm } from './HROfferIssueForm';
 import { HRPendingQueue } from './HRPendingQueue';
 
 const LIFECYCLE_OPTIONS = ['Offered', 'Accepted', 'Declined', 'Withdrawn', 'Joined'];
@@ -26,16 +27,6 @@ export function HRPortal() {
     switchRole
   } = useApp();
 
-  const [issueForm, setIssueForm] = useState({
-    candidateEmail: 'ananya.verma@iitb.ac.in',
-    candidateName: 'Ananya Verma',
-    role: 'SDE-1',
-    totalCtc: '2950000',
-    fixedPay: '2450000',
-    variablePay: '500000',
-    joiningDate: '2026-07-15'
-  });
-
   const isHR = currentUser?.role === 'hr';
   const canVerify = isHR || currentUser?.role === 'admin';
 
@@ -49,17 +40,8 @@ export function HRPortal() {
     [offers, currentUser?.company]
   );
 
-  const handleIssueSubmit = async (e) => {
-    e.preventDefault();
-    await issueOfficialOffer({
-      ...issueForm,
-      company: currentUser?.company || 'Flipkart'
-    });
-  };
-
   return (
     <div className="space-y-6">
-      {/* Verified Organization Banner */}
       <section
         aria-label="Verified Organization Banner"
         className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-forest-950 to-forest-800 p-6 text-white shadow-xs"
@@ -133,144 +115,11 @@ export function HRPortal() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Issue Official Offer Letter Form */}
-        <section
-          aria-label="Issue Official Offer Letter"
-          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
-        >
-          <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
-            <FilePlus2 className="h-5 w-5 text-forest-700" aria-hidden="true" />
-            <div>
-              <h3 className="text-base font-bold text-slate-900">Issue Official Offer Letter</h3>
-              <p className="text-xs text-slate-500">
-                Generates Unique Offer ID, SHA-256 signature, and delivers directly to Candidate
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={handleIssueSubmit} className="mt-4 grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="hr-cand-email" className="block text-xs font-semibold text-slate-700">
-                Candidate Email
-              </label>
-              <input
-                id="hr-cand-email"
-                type="email"
-                required
-                value={issueForm.candidateEmail}
-                onChange={(e) =>
-                  setIssueForm((prev) => ({ ...prev, candidateEmail: e.target.value }))
-                }
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="hr-cand-name" className="block text-xs font-semibold text-slate-700">
-                Candidate Name
-              </label>
-              <input
-                id="hr-cand-name"
-                type="text"
-                required
-                value={issueForm.candidateName}
-                onChange={(e) =>
-                  setIssueForm((prev) => ({ ...prev, candidateName: e.target.value }))
-                }
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="hr-role" className="block text-xs font-semibold text-slate-700">
-                Job Role
-              </label>
-              <input
-                id="hr-role"
-                type="text"
-                required
-                value={issueForm.role}
-                onChange={(e) => setIssueForm((prev) => ({ ...prev, role: e.target.value }))}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="hr-joining" className="block text-xs font-semibold text-slate-700">
-                Joining Date
-              </label>
-              <input
-                id="hr-joining"
-                type="date"
-                required
-                value={issueForm.joiningDate}
-                onChange={(e) =>
-                  setIssueForm((prev) => ({ ...prev, joiningDate: e.target.value }))
-                }
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="hr-ctc" className="block text-xs font-semibold text-slate-700">
-                Total CTC (INR)
-              </label>
-              <input
-                id="hr-ctc"
-                type="number"
-                min="100000"
-                required
-                value={issueForm.totalCtc}
-                onChange={(e) => setIssueForm((prev) => ({ ...prev, totalCtc: e.target.value }))}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label htmlFor="hr-fixed" className="block text-xs font-semibold text-slate-700">
-                  Fixed Pay
-                </label>
-                <input
-                  id="hr-fixed"
-                  type="number"
-                  min="0"
-                  required
-                  value={issueForm.fixedPay}
-                  onChange={(e) =>
-                    setIssueForm((prev) => ({ ...prev, fixedPay: e.target.value }))
-                  }
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm text-slate-900"
-                />
-              </div>
-              <div>
-                <label htmlFor="hr-variable" className="block text-xs font-semibold text-slate-700">
-                  Variable
-                </label>
-                <input
-                  id="hr-variable"
-                  type="number"
-                  min="0"
-                  required
-                  value={issueForm.variablePay}
-                  onChange={(e) =>
-                    setIssueForm((prev) => ({ ...prev, variablePay: e.target.value }))
-                  }
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm text-slate-900"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={!isHR}
-              className="sm:col-span-2 inline-flex items-center justify-center gap-2 rounded-xl bg-forest-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-forest-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Building2 className="h-4 w-4" aria-hidden="true" />
-              Issue &amp; SHA-256 Sign Official Offer
-            </button>
-          </form>
-        </section>
+        <HROfferIssueForm
+          isHR={isHR}
+          company={currentUser?.company}
+          onIssueOffer={issueOfficialOffer}
+        />
 
         <HRCompetingChecker
           isHR={isHR}

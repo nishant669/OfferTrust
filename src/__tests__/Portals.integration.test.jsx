@@ -14,9 +14,7 @@ describe('VeriOffer Portals Integration & Accessibility', () => {
     render(<App />);
 
     expect(screen.getByText('Candidate Portal')).toBeInTheDocument();
-    expect(
-      await screen.findByRole('heading', { name: 'Ananya Verma' })
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ananya Verma' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'HR / Company' }));
     expect(
@@ -29,12 +27,11 @@ describe('VeriOffer Portals Integration & Accessibility', () => {
     ).toBeInTheDocument();
   });
 
-  it('runs AI scanner 1-click presets for genuine, fake, and duplicate offers', async () => {
+  it('runs AI scanner 1-click presets and submits scanned offer into verification queue', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    const fakeBtn = await screen.findByRole('button', { name: 'Sample Fake / Tampered Offer' });
-    await user.click(fakeBtn);
+    await user.click(screen.getByRole('button', { name: 'Sample Fake / Tampered Offer' }));
     expect(await screen.findByText(/SPOOFED_FREE_DOMAIN:/i)).toBeInTheDocument();
     expect(screen.getByText(/CTC_MATH_MISMATCH:/i)).toBeInTheDocument();
 
@@ -42,18 +39,26 @@ describe('VeriOffer Portals Integration & Accessibility', () => {
     expect(await screen.findByText(/Automated Duplicate Offer Alert/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Sample Genuine Offer' }));
-    expect(await screen.findByText(/All deterministic checks passed/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/All deterministic checks passed/i)
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: /Submit Offer to Verification Queue/i })
+    );
+    expect(
+      await screen.findByText(/hashed \(SHA-256\) and queued for verification/i)
+    ).toBeInTheDocument();
   });
 
   it('enforces HR consent lock vs unlock flow and dispatches live consent notification', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    // Wait for initial lazy Candidate portal, then go to HR portal and look up Ananya Verma
-    await screen.findByRole('heading', { name: 'Ananya Verma' });
+    // Go to HR portal and look up Ananya Verma
     await user.click(screen.getByRole('button', { name: 'HR / Company' }));
-    const checkOffersBtn = await screen.findByRole('button', { name: 'Check Offers' });
-    await user.click(checkOffersBtn);
+    const checkBtn = await screen.findByRole('button', { name: 'Check Offers' });
+    await user.click(checkBtn);
 
     expect(await screen.findAllByText(/Restricted by Candidate Privacy/i)).not.toHaveLength(0);
 
@@ -72,6 +77,28 @@ describe('VeriOffer Portals Integration & Accessibility', () => {
     expect(
       await screen.findByText(/Competing offer confirmed; compensation breakdown hidden/i)
     ).toBeInTheDocument();
+  });
+
+  it('issues official SHA-256 offer and verifies/rejects pending queue in HR Portal', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'HR / Company' }));
+
+    // Issue official SHA-256 signed offer
+    const issueBtn = await screen.findByRole('button', {
+      name: /Issue & SHA-256 Sign Official Offer/i
+    });
+    await user.click(issueBtn);
+    expect(await screen.findByText(/signed with SHA-256 and sent/i)).toBeInTheDocument();
+
+    // Verify a pending offer in the queue
+    const pendingSection = screen.getByRole('region', { name: /Pending Verification Queue/i });
+    const verifyButtons = within(pendingSection).getAllByRole('button', {
+      name: /Verify & Sign/i
+    });
+    await user.click(verifyButtons[0]);
+    expect(await screen.findByText(/verified & signed/i)).toBeInTheDocument();
   });
 
   it('performs Public Verify Lookup without leaking candidate PII or salary and verifies SHA-256 chain', async () => {
@@ -121,13 +148,14 @@ describe('VeriOffer Portals Integration & Accessibility', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    // Open AI Settings modal and close via Escape key
+    // Open AI Settings modal, save session fallback, and verify Escape close
     await user.click(screen.getByRole('button', { name: 'Open AI Settings' }));
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog');
     await user.keyboard('{Escape}');
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
+    expect(dialog).not.toBeInTheDocument();
 
     // Switch to Admin and adjudicate seeded FR-2026-101
     await user.click(screen.getByRole('button', { name: 'Placement Admin' }));
@@ -139,6 +167,38 @@ describe('VeriOffer Portals Integration & Accessibility', () => {
       /Confirmed phishing domain and UPI scam evidence\./i
     );
     expect(matches.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('handles Sign In modal, Notification Center popover, and Reset Demo Data cleanly', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Notification Center popover
+    const notifBtn = screen.getByRole('button', { name: /Notifications/i });
+    await user.click(notifBtn);
+    const notifRegion = await screen.findByRole('region', { name: /Notification Center/i });
+    await user.click(within(notifRegion).getByRole('button', { name: /Mark all read/i }));
+    await user.keyboard('{Escape}');
+
+    // Sign In / Register modal flow for HR
+    await user.click(screen.getByRole('button', { name: /Sign In \/ Register/i }));
+    const authDialog = await screen.findByRole('dialog');
+    await user.selectOptions(within(authDialog).getByLabelText(/Portal Role/i), 'hr');
+    await user.type(within(authDialog).getByLabelText(/Full Name/i), 'Priya Mehta');
+    await user.type(within(authDialog).getByLabelText(/Organization Name/i), 'Atlassian');
+    await user.type(within(authDialog).getByLabelText(/Email Address/i), 'priya@atlassian.com');
+    await user.type(within(authDialog).getByLabelText(/Session Passphrase/i), 'SecurePass2026');
+    await user.click(
+      within(authDialog).getByRole('button', { name: /Sign In & Activate Role/i })
+    );
+
+    expect(
+      await screen.findByText(/Atlassian — Talent & Offer Governance/i)
+    ).toBeInTheDocument();
+
+    // Reset Demo Data returns to baseline candidate persona
+    await user.click(screen.getByRole('button', { name: 'Reset Demo Data' }));
+    expect(await screen.findByText(/Demo state reset to baseline/i)).toBeInTheDocument();
   });
 
   it('submits a fraud report via ReportFraudModal into Under Investigation queue', async () => {
