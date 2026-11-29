@@ -1,6 +1,6 @@
 # VeriOffer — Cryptographic Recruitment Offer Verification & Transparency Platform
 
-> **Live Demo URL:** `https://your-verioffer-app.vercel.app` *(Deploy with default Vite settings: `npm run build` / `dist`)*
+> **Live Demo URL:** https://offer-trust-i4ak.vercel.app/
 
 VeriOffer is a production-grade, 100% client-side cryptographic recruitment offer verification, consent governance, and fraud-accountability web application built for the **OfferTrust** challenge using **React (Vite)**, **Tailwind CSS**, **Lucide React**, **Recharts**, and the **Web Crypto API (SHA-256)**.
 
