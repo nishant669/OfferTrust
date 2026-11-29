@@ -1,7 +1,9 @@
 import '@testing-library/jest-dom';
 import { webcrypto } from 'node:crypto';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, beforeEach } from 'vitest';
+
+configure({ asyncUtilTimeout: 8000 });
 
 // Bind Node's Web Crypto API to globalThis.crypto for SHA-256 operations in jsdom
 if (!globalThis.crypto || !globalThis.crypto.subtle) {

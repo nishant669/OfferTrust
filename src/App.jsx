@@ -1,16 +1,43 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { AISettingsModal } from './components/AISettingsModal';
 import { AuthModal } from './components/AuthModal';
-import { BlacklistAdminPortal } from './components/BlacklistAdminPortal';
 import { CandidatePortal } from './components/CandidatePortal';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { HRPortal } from './components/HRPortal';
 import { ReportFraudModal } from './components/ReportFraudModal';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
-import { TransparencyDashboard } from './components/TransparencyDashboard';
-import { VerificationAuditPortal } from './components/VerificationAuditPortal';
+
+const HRPortal = lazy(() =>
+  import('./components/HRPortal').then((m) => ({ default: m.HRPortal }))
+);
+const VerificationAuditPortal = lazy(() =>
+  import('./components/VerificationAuditPortal').then((m) => ({
+    default: m.VerificationAuditPortal
+  }))
+);
+const TransparencyDashboard = lazy(() =>
+  import('./components/TransparencyDashboard').then((m) => ({
+    default: m.TransparencyDashboard
+  }))
+);
+const BlacklistAdminPortal = lazy(() =>
+  import('./components/BlacklistAdminPortal').then((m) => ({
+    default: m.BlacklistAdminPortal
+  }))
+);
+
+function PortalLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs font-medium text-slate-600 shadow-xs"
+    >
+      Loading VeriOffer module…
+    </div>
+  );
+}
 
 function VeriOfferWorkspace() {
   const { toast, resetDemoData } = useApp();
@@ -60,7 +87,9 @@ function VeriOfferWorkspace() {
         />
 
         <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-8">
-          <ErrorBoundary onReset={resetDemoData}>{renderActiveModule()}</ErrorBoundary>
+          <ErrorBoundary onReset={resetDemoData}>
+            <Suspense fallback={<PortalLoadingFallback />}>{renderActiveModule()}</Suspense>
+          </ErrorBoundary>
         </main>
       </div>
 

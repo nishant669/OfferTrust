@@ -64,14 +64,14 @@ npm run build
 
 | OfferTrust Requirement | Implementation File(s) |
 |---|---|
-| Candidate Profile, Notifications & Lifecycle Status | `src/components/CandidatePortal.jsx`, `src/components/Topbar.jsx`, `src/context/AppContext.jsx` |
-| AI Offer Scanner, OCR Extraction & Fraud Risk Diagnostics | `src/utils/aiEngine.js`, `src/components/CandidatePortal.jsx` |
+| Candidate Profile, Notifications & Lifecycle Status | `src/components/CandidatePortal.jsx`, `src/components/CandidateOfferCard.jsx`, `src/components/Topbar.jsx`, `src/context/AppContext.jsx` |
+| AI Offer Scanner, OCR Extraction & Fraud Risk Diagnostics | `src/utils/aiEngine.js`, `src/components/OfferScanner.jsx` |
 | Web Crypto SHA-256 Hashing & Unique Offer ID (`VO-2026-XXXX`) | `src/utils/crypto.js` |
 | Automated Duplicate Offer Detector | `src/utils/aiEngine.js`, `src/context/AppContext.jsx` |
-| Side-by-Side Offer Comparison Calculator | `src/components/CandidatePortal.jsx` |
-| Granular Per-Offer Privacy & Consent Controls | `src/components/CandidatePortal.jsx`, `src/context/AppContext.jsx` |
-| HR Verified Org Banner, Offer Issuance & Verification Queue | `src/components/HRPortal.jsx`, `src/context/AppContext.jsx` |
-| Consent-Gated Competing Offer Checker & Consent Request | `src/components/HRPortal.jsx`, `src/context/AppContext.jsx` |
+| Side-by-Side Offer Comparison Calculator | `src/components/OfferComparison.jsx` |
+| Granular Per-Offer Privacy & Consent Controls | `src/components/CandidateOfferCard.jsx`, `src/context/AppContext.jsx` |
+| HR Verified Org Banner, Offer Issuance & Verification Queue | `src/components/HRPortal.jsx`, `src/components/HRPendingQueue.jsx`, `src/context/AppContext.jsx` |
+| Consent-Gated Competing Offer Checker & Consent Request | `src/components/HRCompetingChecker.jsx`, `src/context/AppContext.jsx` |
 | Public Verify Lookup (Zero PII / Salary Exposure) | `src/components/VerificationAuditPortal.jsx`, `src/context/AppContext.jsx` |
 | Chained SHA-256 Digital Audit Trail & Integrity Check | `src/utils/crypto.js`, `src/components/VerificationAuditPortal.jsx` |
 | Transparency & Compensation Analytics Dashboard (Recharts) | `src/components/TransparencyDashboard.jsx` |

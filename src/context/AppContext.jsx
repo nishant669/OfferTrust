@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   CANDIDATE_DIRECTORY,
   GENESIS_HASH,
-  INITIAL_AUDIT_EVENTS_BLUEPRINT,
   INITIAL_BLACKLIST,
   INITIAL_FRAUD_REPORTS,
   INITIAL_NOTIFICATIONS,
@@ -16,51 +15,17 @@ import {
   verifyAuditChain
 } from '../utils/crypto';
 import { sanitizeAmount, sanitizeEmail, sanitizeText } from '../utils/sanitize';
-import { detectDuplicateOffer } from '../utils/aiEngine';
-
-const STORAGE_KEY = 'verioffer_platform_state_v1';
+import { detectDuplicateOffer, OFFICIAL_COMPANY_DOMAINS } from '../utils/aiEngine';
+import {
+  buildInitialAuditTrail,
+  loadSavedState,
+  savePlatformState,
+  STORAGE_KEY
+} from '../utils/storage';
 
 const AppContext = createContext(null);
 
 const ALLOWED_LIFECYCLE_STATUSES = ['Offered', 'Accepted', 'Declined', 'Withdrawn', 'Joined'];
-
-/**
- * Build a fresh initial state snapshot synchronously.
- * Audit entries are cryptographically chained immediately if pre-hashed or
- * hydrated asynchronously via `createChainedAuditEntry` on first mount.
- */
-function loadSavedState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.offers) || !Array.isArray(parsed.auditTrail)) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-async function buildInitialAuditTrail() {
-  const entries = [];
-  let prevHash = GENESIS_HASH;
-  for (const item of INITIAL_AUDIT_EVENTS_BLUEPRINT) {
-    const entry = await createChainedAuditEntry({
-      previousHash: prevHash,
-      actorRole: item.actorRole,
-      actorName: item.actorName,
-      action: item.action,
-      targetId: item.targetId,
-      details: item.details,
-      timestamp: item.timestamp
-    });
-    prevHash = entry.currentHash;
-    entries.push(entry);
-  }
-  return entries;
-}
 
 /**
  * Root state provider for VeriOffer managing RBAC, cryptographic offer verification,
@@ -122,23 +87,19 @@ export function AppProvider({ children }) {
     };
   }, [auditTrail.length]);
 
-  // Persist non-secret platform state to localStorage
+  // Debounce non-secret platform state persistence to avoid blocking interactions
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          currentUser,
-          offers,
-          fraudReports,
-          blacklist,
-          notifications,
-          auditTrail
-        })
-      );
-    } catch {
-      // Ignore storage quota exceptions cleanly
-    }
+    const timer = setTimeout(() => {
+      savePlatformState({
+        currentUser,
+        offers,
+        fraudReports,
+        blacklist,
+        notifications,
+        auditTrail
+      });
+    }, 120);
+    return () => clearTimeout(timer);
   }, [currentUser, offers, fraudReports, blacklist, notifications, auditTrail]);
 
   // Safer functional chain append for sequential actions
@@ -921,6 +882,38 @@ export function AppProvider({ children }) {
     return result;
   }, [auditTrail, showToast]);
 
+  /**
+   * Verify corporate HR email domain against the participating corporate registry.
+   */
+  const verifyCorporateDomain = useCallback(
+    async (company, email) => {
+      const key = sanitizeText(company, 80).toLowerCase().replace(/[^a-z0-9]/g, '');
+      const cleanEmail = sanitizeEmail(email);
+      const domain = cleanEmail.includes('@') ? cleanEmail.split('@')[1] : '';
+      const expected = OFFICIAL_COMPANY_DOMAINS[key] || '';
+      const verified = Boolean(expected && (domain === expected || domain.endsWith(`.${expected}`)));
+
+      await pushAuditEntry({
+        actorRole: currentUser.role,
+        actorName: currentUser.name,
+        action: verified ? 'ORG_DOMAIN_VERIFIED' : 'ORG_DOMAIN_INCONCLUSIVE',
+        targetId: domain || 'unknown-domain',
+        details: verified
+          ? `Verified corporate domain ${domain} matches official registry for ${company}.`
+          : `Domain check inconclusive for ${domain || 'missing'} against ${company}.`
+      });
+
+      showToast(
+        verified
+          ? `Corporate domain ${domain} verified for ${company}.`
+          : `Domain ${domain || 'missing'} could not be verified automatically.`,
+        verified ? 'success' : 'warning'
+      );
+      return { verified, domain, expected };
+    },
+    [currentUser, pushAuditEntry, showToast]
+  );
+
   const markNotificationRead = useCallback((id) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
   }, []);
@@ -985,6 +978,7 @@ export function AppProvider({ children }) {
       submitAppeal,
       adjudicateAppeal,
       verifyFullAuditChain,
+      verifyCorporateDomain,
       markNotificationRead,
       markAllNotificationsRead
     }),
@@ -1018,6 +1012,7 @@ export function AppProvider({ children }) {
       submitAppeal,
       adjudicateAppeal,
       verifyFullAuditChain,
+      verifyCorporateDomain,
       markNotificationRead,
       markAllNotificationsRead
     ]

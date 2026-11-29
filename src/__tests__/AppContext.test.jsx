@@ -212,5 +212,31 @@ describe('AppContext RBAC, Consent, Fraud, Appeals & Audit Chain', () => {
     expect(lookup.candidateEmail).toBeUndefined();
     expect(lookup.totalCtc).toBeUndefined();
     expect(lookup.fixedPay).toBeUndefined();
+
+    // Expired offer lookup also preserves status without exposing PII
+    const expiredLookup = result.current.publicVerifyOffer('VO-2026-3910');
+    expect(expiredLookup.found).toBe(true);
+    expect(expiredLookup.verificationStatus).toBe('Expired');
+    expect(expiredLookup.candidateEmail).toBeUndefined();
+  });
+
+  it('verifies corporate HR domains against official registry', async () => {
+    const { result } = renderHook(() => useApp(), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.auditTrail.length).toBeGreaterThan(0);
+    });
+
+    let validDomain;
+    await act(async () => {
+      validDomain = await result.current.verifyCorporateDomain('Flipkart', 'talent@flipkart.com');
+    });
+    expect(validDomain.verified).toBe(true);
+
+    let spoofedDomain;
+    await act(async () => {
+      spoofedDomain = await result.current.verifyCorporateDomain('Flipkart', 'hr@gmail.com');
+    });
+    expect(spoofedDomain.verified).toBe(false);
   });
 });

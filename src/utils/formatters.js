@@ -96,5 +96,36 @@ export function getBadgeClasses(status) {
   ) {
     return 'bg-rose-50 text-rose-800 border-rose-200';
   }
+  if (normalized === 'expired') {
+    return 'bg-slate-100 text-slate-700 border-slate-300';
+  }
   return 'bg-slate-100 text-slate-700 border-slate-200';
+}
+
+/**
+ * Download a tamper-evident cryptographic verification certificate for an offer.
+ *
+ * @param {object} offer - Verified or tracked offer record.
+ */
+export function downloadOfferCertificate(offer) {
+  if (!offer) return;
+  const lines = [
+    'VERIOFFER — CRYPTOGRAPHIC OFFER VERIFICATION RECORD',
+    `Offer ID: ${offer.offerId}`,
+    `Company: ${offer.company} (${offer.companyDomain || 'unverified'})`,
+    `Role: ${offer.role}`,
+    `Candidate: ${offer.candidateName} (${offer.candidateEmail})`,
+    `Verification Status: ${offer.verificationStatus}`,
+    `Lifecycle Status: ${offer.lifecycleStatus}`,
+    `Total CTC: ${formatINR(offer.totalCtc)} (Fixed: ${formatINR(offer.fixedPay)}, Variable: ${formatINR(offer.variablePay)})`,
+    `SHA-256 Document Fingerprint: ${offer.documentHash}`,
+    `Issued At: ${offer.issuedAt}`
+  ];
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `${offer.offerId}_VeriOffer_Record.txt`;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
