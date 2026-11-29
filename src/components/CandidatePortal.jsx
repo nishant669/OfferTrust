@@ -5,9 +5,17 @@ import { CandidateOfferCard } from './CandidateOfferCard';
 import { OfferComparison } from './OfferComparison';
 import { OfferScanner } from './OfferScanner';
 
+const VERIFICATION_FILTERS = [
+  'All',
+  'Verified',
+  'Pending Verification',
+  'Rejected',
+  'Expired'
+];
+
 /**
  * Module 1: Candidate Portal orchestrating profile metrics, AI Offer Scanner,
- * Verified Offers Manager, and Side-by-Side Comparison Calculator.
+ * Verification-Status filtered Offers Manager, and Side-by-Side Comparison Calculator.
  */
 export function CandidatePortal() {
   const {
@@ -21,6 +29,7 @@ export function CandidatePortal() {
     showToast
   } = useApp();
 
+  const [statusFilter, setStatusFilter] = useState('All');
   const [compareIds, setCompareIds] = useState(() =>
     candidateOffers.slice(0, 2).map((o) => o.offerId)
   );
@@ -29,6 +38,11 @@ export function CandidatePortal() {
     () => candidateOffers.filter((o) => o.verificationStatus === 'Verified').length,
     [candidateOffers]
   );
+
+  const filteredOffers = useMemo(() => {
+    if (statusFilter === 'All') return candidateOffers;
+    return candidateOffers.filter((o) => o.verificationStatus === statusFilter);
+  }, [candidateOffers, statusFilter]);
 
   const comparedOffers = useMemo(
     () => candidateOffers.filter((o) => compareIds.includes(o.offerId)),
@@ -104,33 +118,58 @@ export function CandidatePortal() {
         aria-label="My Verified Offers and Privacy Controls"
         className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">
               My Verified Offers &amp; Consent Controls
             </h3>
             <p className="text-xs text-slate-500">
-              Track verification status, update lifecycle stage, download cryptographic receipts,
-              and control HR visibility
+              Filter by verification status, track lifecycle stage, download receipts, and control
+              HR visibility
             </p>
           </div>
-          <span className="text-xs font-medium text-slate-500">
-            Select 2+ offers to compare below
-          </span>
+
+          <div
+            role="group"
+            aria-label="Filter offers by verification status"
+            className="flex flex-wrap gap-1.5"
+          >
+            {VERIFICATION_FILTERS.map((status) => (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={statusFilter === status}
+                onClick={() => setStatusFilter(status)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  statusFilter === status
+                    ? 'bg-forest-900 text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                {status}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          {candidateOffers.map((offer) => (
-            <CandidateOfferCard
-              key={offer.offerId}
-              offer={offer}
-              compareChecked={compareIds.includes(offer.offerId)}
-              onToggleCompare={toggleCompare}
-              onUpdateLifecycle={updateOfferLifecycleStatus}
-              onToggleConsent={toggleOfferConsent}
-            />
-          ))}
-        </div>
+        {filteredOffers.length === 0 ? (
+          <p className="py-8 text-center text-xs text-slate-500">
+            No offers currently match verification status &ldquo;{statusFilter}&rdquo;.
+          </p>
+        ) : (
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            {filteredOffers.map((offer) => (
+              <CandidateOfferCard
+                key={offer.offerId}
+                offer={offer}
+                compareChecked={compareIds.includes(offer.offerId)}
+                onToggleCompare={toggleCompare}
+                onUpdateLifecycle={updateOfferLifecycleStatus}
+                onToggleConsent={toggleOfferConsent}
+              />
+            ))}
+          </div>
+        )}
       </section>
 
       <OfferComparison comparedOffers={comparedOffers} />

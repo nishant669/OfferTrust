@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { BadgeCheck, Globe } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { getBadgeClasses } from '../utils/formatters';
@@ -7,11 +7,12 @@ import { HROfferIssueForm } from './HROfferIssueForm';
 import { HRPendingQueue } from './HRPendingQueue';
 
 const LIFECYCLE_OPTIONS = ['Offered', 'Accepted', 'Declined', 'Withdrawn', 'Joined'];
+const SOURCE_FILTERS = ['All', 'HR Issued', 'Candidate Uploaded'];
 
 /**
  * Module 2: HR & Company Portal featuring Verified Organization Banner with live
  * domain check, SHA-256 Official Offer Issuance, Pending Verification Queue,
- * Consent-Gated Competing Offer Checker, and Lifecycle Tracking.
+ * Consent-Gated Competing Offer Checker, and Authentic Issued Records Tracking.
  */
 export function HRPortal() {
   const {
@@ -27,18 +28,30 @@ export function HRPortal() {
     switchRole
   } = useApp();
 
+  const [sourceFilter, setSourceFilter] = useState('All');
+
   const isHR = currentUser?.role === 'hr';
   const canVerify = isHR || currentUser?.role === 'admin';
 
-  const issuedByCompanyCount = useMemo(
-    () =>
-      offers.filter(
-        (o) =>
-          o.source === 'HR Issued' &&
-          (!currentUser?.company || o.company.toLowerCase() === currentUser.company.toLowerCase())
-      ).length,
-    [offers, currentUser?.company]
-  );
+  const { issuedByCompanyCount, filteredOffers } = useMemo(() => {
+    const companyLower = (currentUser?.company || '').toLowerCase();
+    let issuedCount = 0;
+    const list = [];
+
+    for (const o of offers) {
+      if (o.source === 'HR Issued' && (!companyLower || o.company.toLowerCase() === companyLower)) {
+        issuedCount += 1;
+      }
+      if (sourceFilter === 'All' || o.source === sourceFilter) {
+        list.push(o);
+      }
+    }
+
+    return {
+      issuedByCompanyCount: issuedCount,
+      filteredOffers: list.slice(0, 8)
+    };
+  }, [offers, currentUser?.company, sourceFilter]);
 
   return (
     <div className="space-y-6">
@@ -138,9 +151,30 @@ export function HRPortal() {
         aria-label="HR Offer Lifecycle Tracking"
         className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
       >
-        <h3 className="text-base font-bold text-slate-900">
-          Update Offer Lifecycle Status (Audit-Logged)
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-base font-bold text-slate-900">
+            Authentic Offer Registry &amp; Lifecycle Status (Audit-Logged)
+          </h3>
+
+          <div role="group" aria-label="Filter registry by source" className="flex gap-1.5">
+            {SOURCE_FILTERS.map((src) => (
+              <button
+                key={src}
+                type="button"
+                aria-pressed={sourceFilter === src}
+                onClick={() => setSourceFilter(src)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                  sourceFilter === src
+                    ? 'bg-forest-900 text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                {src}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse text-left text-xs">
             <thead>
@@ -153,7 +187,7 @@ export function HRPortal() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {offers.slice(0, 7).map((offer) => (
+              {filteredOffers.map((offer) => (
                 <tr key={offer.offerId}>
                   <td className="py-2.5 pr-3 font-mono font-semibold text-slate-800">
                     {offer.offerId}

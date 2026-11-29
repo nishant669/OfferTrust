@@ -277,5 +277,18 @@ describe('VeriOffer Portals Integration & Accessibility', () => {
     const rejectBtns = within(pendingSection).getAllByRole('button', { name: /Reject & Flag/i });
     await user.click(rejectBtns[0]);
     expect(await screen.findByText(/rejected & flagged/i)).toBeInTheDocument();
+
+    // Filter HR registry by source
+    const sourceFilterGroup = screen.getByRole('group', { name: /Filter registry by source/i });
+    await user.click(within(sourceFilterGroup).getByRole('button', { name: 'HR Issued' }));
+    expect(screen.getByText('VO-2026-4102')).toBeInTheDocument();
+
+    // Switch back to Candidate and test Verification Status Filter
+    await user.click(screen.getByRole('button', { name: 'Candidate' }));
+    const statusFilterGroup = await screen.findByRole('group', {
+      name: /Filter offers by verification status/i
+    });
+    await user.click(within(statusFilterGroup).getByRole('button', { name: 'Verified' }));
+    expect(screen.getByText(/Atlassian · SDE-1/i)).toBeInTheDocument();
   });
 });

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   BarChart3,
   Building2,
@@ -50,7 +51,12 @@ const NAV_MODULES = [
 /**
  * Collapsible left-sidebar navigation with semantic landmarks and WCAG AA contrast.
  */
-export function Sidebar({ activeTab, onSelectTab, mobileOpen, onCloseMobile }) {
+export const Sidebar = memo(function Sidebar({
+  activeTab,
+  onSelectTab,
+  mobileOpen,
+  onCloseMobile
+}) {
   const { currentUser, pendingVerificationQueue, fraudReports, blacklist } = useApp();
 
   const openInvestigations =
@@ -166,4 +172,4 @@ export function Sidebar({ activeTab, onSelectTab, mobileOpen, onCloseMobile }) {
       </aside>
     </>
   );
-}
+});

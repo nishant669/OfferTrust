@@ -1,4 +1,5 @@
 import { OFFICIAL_COMPANY_DOMAINS, SCANNER_DEMO_PRESETS } from '../data/scannerPresets';
+import { callLiveAIProvider } from './aiClient';
 import { generateOfferHash, generateUniqueOfferId } from './crypto';
 import { sanitizeAmount, sanitizeEmail, sanitizeMultilineText, sanitizeText } from './sanitize';
 
@@ -17,12 +18,19 @@ const FREE_EMAIL_DOMAINS = new Set([
   'icloud.com'
 ]);
 
-/**
- * Parse monetary amount strings including INR/Rs comma numbers and LPA notation.
- *
- * @param {string} rawValue - Matched salary substring.
- * @returns {number} Monetary value in INR.
- */
+const EXTRACTION_PATTERNS = {
+  offerId: [/Offer\s*ID\s*[:-]\s*([A-Z0-9-]{6,24})/i, /\b(VO-\d{4}-[A-Z0-9]{4})\b/i],
+  company: [/Company(?:\s*Name)?\s*[:-]\s*([^\n]+)/i, /Employer\s*[:-]\s*([^\n]+)/i],
+  role: [/(?:Job\s*)?Role\s*[:-]\s*([^\n]+)/i, /Position\s*[:-]\s*([^\n]+)/i, /Designation\s*[:-]\s*([^\n]+)/i],
+  totalCtc: [/Total\s*CTC\s*[:-]\s*([^\n]+)/i, /Annual\s*CTC\s*[:-]\s*([^\n]+)/i, /CTC\s*[:-]\s*([^\n]+)/i],
+  fixed: [/Fixed\s*(?:Pay|Salary|Component)?\s*[:-]\s*([^\n]+)/i, /Base\s*(?:Pay|Salary)\s*[:-]\s*([^\n]+)/i],
+  variable: [/Variable\s*(?:Pay|Bonus|Component)?\s*[:-]\s*([^\n]+)/i, /Performance\s*Bonus\s*[:-]\s*([^\n]+)/i],
+  joiningDate: [/Joining\s*Date\s*[:-]\s*([^\n]+)/i, /Start\s*Date\s*[:-]\s*([^\n]+)/i],
+  hrEmail: [/HR\s*(?:Contact\s*)?Email\s*[:-]\s*([^\s,\n]+@[^\s,\n]+)/i, /Recruiter\s*Email\s*[:-]\s*([^\s,\n]+@[^\s,\n]+)/i],
+  candidateEmail: [/Candidate\s*Email\s*[:-]\s*([^\s,\n]+@[^\s,\n]+)/i],
+  candidateName: [/Candidate\s*Name\s*[:-]\s*([^\n]+)/i]
+};
+
 function parseMoneyToken(rawValue) {
   if (!rawValue) return 0;
   const text = String(rawValue).trim();
@@ -34,156 +42,111 @@ function parseMoneyToken(rawValue) {
   return sanitizeAmount(text);
 }
 
+function matchFirst(text, patterns) {
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match?.[1]) return sanitizeText(match[1], 180);
+  }
+  return '';
+}
+
 /**
  * Extract structured offer fields from raw OCR or pasted offer letter text.
  *
  * @param {string} rawText - Offer letter content.
- * @returns {object} Extracted fields and extraction metadata.
+ * @returns {object} Extracted fields and signatory signal.
  */
 export function extractOfferDetails(rawText) {
   const cleanText = sanitizeMultilineText(rawText);
+  let company = matchFirst(cleanText, EXTRACTION_PATTERNS.company);
 
-  const matchField = (patterns) => {
-    for (const pattern of patterns) {
-      const m = cleanText.match(pattern);
-      if (m && m[1]) {
-        return sanitizeText(m[1], 180);
-      }
-    }
-    return '';
-  };
-
-  const offerIdRaw = matchField([
-    /Offer\s*ID\s*[:-]\s*([A-Z0-9-]{6,24})/i,
-    /\b(VO-\d{4}-[A-Z0-9]{4})\b/i
-  ]).toUpperCase();
-
-  let company = matchField([
-    /Company(?:\s*Name)?\s*[:-]\s*([^\n]+)/i,
-    /Employer\s*[:-]\s*([^\n]+)/i
-  ]);
   if (!company) {
     const known = Object.keys(OFFICIAL_COMPANY_DOMAINS).find((name) =>
       new RegExp(`\\b${name}\\b`, 'i').test(cleanText)
     );
-    if (known) {
-      company = known.charAt(0).toUpperCase() + known.slice(1);
-    }
+    if (known) company = known.charAt(0).toUpperCase() + known.slice(1);
   }
 
-  const role = matchField([
-    /(?:Job\s*)?Role\s*[:-]\s*([^\n]+)/i,
-    /Position\s*[:-]\s*([^\n]+)/i,
-    /Designation\s*[:-]\s*([^\n]+)/i
-  ]);
-
-  const totalCtcRaw = matchField([
-    /Total\s*CTC\s*[:-]\s*([^\n]+)/i,
-    /Annual\s*CTC\s*[:-]\s*([^\n]+)/i,
-    /CTC\s*[:-]\s*([^\n]+)/i
-  ]);
-
-  const fixedRaw = matchField([
-    /Fixed\s*(?:Pay|Salary|Component)?\s*[:-]\s*([^\n]+)/i,
-    /Base\s*(?:Pay|Salary)\s*[:-]\s*([^\n]+)/i
-  ]);
-
-  const variableRaw = matchField([
-    /Variable\s*(?:Pay|Bonus|Component)?\s*[:-]\s*([^\n]+)/i,
-    /Performance\s*Bonus\s*[:-]\s*([^\n]+)/i
-  ]);
-
-  const joiningDate = matchField([
-    /Joining\s*Date\s*[:-]\s*([^\n]+)/i,
-    /Start\s*Date\s*[:-]\s*([^\n]+)/i
-  ]);
-
-  const hrEmailRaw = matchField([
-    /HR\s*(?:Contact\s*)?Email\s*[:-]\s*([^\s,\n]+@[^\s,\n]+)/i,
-    /Recruiter\s*Email\s*[:-]\s*([^\s,\n]+@[^\s,\n]+)/i
-  ]);
-
-  const candidateEmailRaw = matchField([
-    /Candidate\s*Email\s*[:-]\s*([^\s,\n]+@[^\s,\n]+)/i
-  ]);
-
-  const candidateName = matchField([
-    /Candidate\s*Name\s*[:-]\s*([^\n]+)/i
-  ]);
-
+  const candidateEmail = sanitizeEmail(matchFirst(cleanText, EXTRACTION_PATTERNS.candidateEmail));
+  const hrEmailRaw = matchFirst(cleanText, EXTRACTION_PATTERNS.hrEmail);
   const allEmails = cleanText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
-  const candidateEmail = sanitizeEmail(candidateEmailRaw || '');
-  const fallbackHrEmail = allEmails.find((e) => sanitizeEmail(e) !== candidateEmail) || '';
-  const hrEmail = sanitizeEmail(hrEmailRaw || fallbackHrEmail);
-
-  const hasSignature =
-    /(digitally\s*signed|authorized\s*signatory|digital\s*signature|verified\s*signatory|campus\s*recruiting)/i.test(
-      cleanText
-    );
+  const fallbackHr = allEmails.find((e) => sanitizeEmail(e) !== candidateEmail) || '';
 
   return {
-    offerId: offerIdRaw,
+    offerId: matchFirst(cleanText, EXTRACTION_PATTERNS.offerId).toUpperCase(),
     company: company || 'Unknown Organization',
-    role: role || 'Software Engineer',
-    totalCtc: parseMoneyToken(totalCtcRaw),
-    fixedPay: parseMoneyToken(fixedRaw),
-    variablePay: parseMoneyToken(variableRaw),
-    joiningDate: joiningDate || '2026-07-01',
-    hrEmail,
+    role: matchFirst(cleanText, EXTRACTION_PATTERNS.role) || 'Software Engineer',
+    totalCtc: parseMoneyToken(matchFirst(cleanText, EXTRACTION_PATTERNS.totalCtc)),
+    fixedPay: parseMoneyToken(matchFirst(cleanText, EXTRACTION_PATTERNS.fixed)),
+    variablePay: parseMoneyToken(matchFirst(cleanText, EXTRACTION_PATTERNS.variable)),
+    joiningDate: matchFirst(cleanText, EXTRACTION_PATTERNS.joiningDate) || '2026-07-01',
+    hrEmail: sanitizeEmail(hrEmailRaw || fallbackHr),
     candidateEmail,
-    candidateName,
-    hasSignature
+    candidateName: matchFirst(cleanText, EXTRACTION_PATTERNS.candidateName),
+    hasSignature:
+      /(digitally\s*signed|authorized\s*signatory|digital\s*signature|verified\s*signatory|campus\s*recruiting)/i.test(
+        cleanText
+      )
   };
 }
 
 /**
- * Detect duplicate offers by Offer ID, SHA-256 document hash, or matching Candidate + Company + Role.
+ * Detect duplicate offers in O(n) single-pass index construction by Offer ID,
+ * SHA-256 document hash, or Candidate + Company + Role composite key.
  *
  * @param {object} candidateOffer - Candidate offer fields + documentHash.
  * @param {Array<object>} existingOffers - Existing offers in platform state.
  * @returns {{isDuplicate: boolean, matchReasons: string[], matchedOfferIds: string[]}}
  */
 export function detectDuplicateOffer(candidateOffer, existingOffers = []) {
+  const byId = new Map();
+  const byHash = new Map();
+  const byComposite = new Map();
+
+  for (const existing of existingOffers) {
+    if (!existing) continue;
+    const idKey = String(existing.offerId || '').trim().toUpperCase();
+    const hashKey = String(existing.documentHash || '').trim();
+    const compKey = [
+      sanitizeEmail(existing.candidateEmail),
+      sanitizeText(existing.company, 120).toLowerCase(),
+      sanitizeText(existing.role, 120).toLowerCase()
+    ].join('|');
+
+    if (idKey && !byId.has(idKey)) byId.set(idKey, existing);
+    if (hashKey && !byHash.has(hashKey)) byHash.set(hashKey, existing);
+    if (!compKey.startsWith('|') && !byComposite.has(compKey)) byComposite.set(compKey, existing);
+  }
+
   const matchReasons = [];
   const matchedOfferIds = new Set();
 
   const targetId = String(candidateOffer?.offerId || '').trim().toUpperCase();
   const targetHash = String(candidateOffer?.documentHash || '').trim();
-  const targetCandidate = sanitizeEmail(candidateOffer?.candidateEmail);
-  const targetCompany = sanitizeText(candidateOffer?.company, 120).toLowerCase();
-  const targetRole = sanitizeText(candidateOffer?.role, 120).toLowerCase();
+  const targetComposite = [
+    sanitizeEmail(candidateOffer?.candidateEmail),
+    sanitizeText(candidateOffer?.company, 120).toLowerCase(),
+    sanitizeText(candidateOffer?.role, 120).toLowerCase()
+  ].join('|');
 
-  for (const existing of existingOffers) {
-    if (!existing) continue;
-    const existingId = String(existing.offerId || '').trim().toUpperCase();
-    const existingHash = String(existing.documentHash || '').trim();
-    const existingCandidate = sanitizeEmail(existing.candidateEmail);
-    const existingCompany = sanitizeText(existing.company, 120).toLowerCase();
-    const existingRole = sanitizeText(existing.role, 120).toLowerCase();
+  const idMatch = targetId ? byId.get(targetId) : null;
+  if (idMatch) {
+    matchedOfferIds.add(idMatch.offerId);
+    matchReasons.push(`Duplicate Unique Offer ID (${idMatch.offerId}) already exists in registry.`);
+  }
 
-    if (targetId && existingId && targetId === existingId) {
-      matchedOfferIds.add(existing.offerId);
-      matchReasons.push(`Duplicate Unique Offer ID (${existing.offerId}) already exists in registry.`);
-    }
+  const hashMatch = targetHash ? byHash.get(targetHash) : null;
+  if (hashMatch) {
+    matchedOfferIds.add(hashMatch.offerId);
+    matchReasons.push(`Exact SHA-256 document hash collision with ${hashMatch.offerId}.`);
+  }
 
-    if (targetHash && existingHash && targetHash === existingHash) {
-      matchedOfferIds.add(existing.offerId);
-      matchReasons.push(`Exact SHA-256 document hash collision with ${existing.offerId}.`);
-    }
-
-    if (
-      targetCandidate &&
-      targetCompany &&
-      targetRole &&
-      existingCandidate === targetCandidate &&
-      existingCompany === targetCompany &&
-      existingRole === targetRole
-    ) {
-      matchedOfferIds.add(existing.offerId);
-      matchReasons.push(
-        `Duplicate Candidate + Company + Role record (${existing.company} / ${existing.role}) matches ${existing.offerId}.`
-      );
-    }
+  const compMatch = !targetComposite.startsWith('|') ? byComposite.get(targetComposite) : null;
+  if (compMatch) {
+    matchedOfferIds.add(compMatch.offerId);
+    matchReasons.push(
+      `Duplicate Candidate + Company + Role record (${compMatch.company} / ${compMatch.role}) matches ${compMatch.offerId}.`
+    );
   }
 
   return {
@@ -198,7 +161,7 @@ export function detectDuplicateOffer(candidateOffer, existingOffers = []) {
  *
  * @param {object} parsed - Extracted offer fields.
  * @param {string} rawText - Sanitized offer text.
- * @param {Array<object>} [existingOffers=[]] - Existing offers for duplicate/CTC comparison.
+ * @param {Array<object>} [existingOffers=[]] - Existing offers for benchmark comparison.
  * @param {object} [duplicateCheck] - Pre-computed duplicate detection output.
  * @returns {{riskScore: number, riskLevel: string, flags: Array<{code: string, severity: string, message: string}>}}
  */
@@ -211,7 +174,6 @@ export function evaluateOfferRiskDeterministic(parsed, rawText, existingOffers =
   const companyKey = sanitizeText(parsed?.company, 80).toLowerCase().replace(/[^a-z0-9]/g, '');
   const expectedDomain = OFFICIAL_COMPANY_DOMAINS[companyKey] || '';
 
-  // 1. Free/spoofed HR domain check
   if (!hrDomain) {
     score += 20;
     flags.push({
@@ -235,10 +197,10 @@ export function evaluateOfferRiskDeterministic(parsed, rawText, existingOffers =
     });
   }
 
-  // 2. CTC arithmetic integrity check
   const total = Number(parsed?.totalCtc || 0);
   const fixed = Number(parsed?.fixedPay || 0);
   const variable = Number(parsed?.variablePay || 0);
+
   if (total <= 0) {
     score += 14;
     flags.push({
@@ -255,7 +217,6 @@ export function evaluateOfferRiskDeterministic(parsed, rawText, existingOffers =
     });
   }
 
-  // 3. Official signature presence
   if (!parsed?.hasSignature) {
     score += 16;
     flags.push({
@@ -265,19 +226,21 @@ export function evaluateOfferRiskDeterministic(parsed, rawText, existingOffers =
     });
   }
 
-  // 4. Anomalous CTC spike check
   const roleLower = String(parsed?.role || '').toLowerCase();
   const isEntryOrIntern = /(intern|analyst|sde-1|sde 1|associate|graduate)/i.test(roleLower);
-  const verifiedRoleOffers = existingOffers.filter(
-    (o) =>
+  let roleSum = 0;
+  let roleCount = 0;
+  for (const o of existingOffers) {
+    if (
       o.verificationStatus === 'Verified' &&
       String(o.role || '').toLowerCase() === roleLower &&
       Number(o.totalCtc) > 0
-  );
-  const roleAvg =
-    verifiedRoleOffers.length > 0
-      ? verifiedRoleOffers.reduce((acc, o) => acc + Number(o.totalCtc), 0) / verifiedRoleOffers.length
-      : 0;
+    ) {
+      roleSum += Number(o.totalCtc);
+      roleCount += 1;
+    }
+  }
+  const roleAvg = roleCount > 0 ? roleSum / roleCount : 0;
 
   if ((isEntryOrIntern && total > 6500000) || (roleAvg > 0 && total > roleAvg * 2.2)) {
     score += 22;
@@ -288,7 +251,6 @@ export function evaluateOfferRiskDeterministic(parsed, rawText, existingOffers =
     });
   }
 
-  // 5. Advance fee / urgent coercion phrases
   if (/(registration fee|security deposit|refundable deposit|pay.*within|upi|whatsapp only)/i.test(rawText || '')) {
     score += 30;
     flags.push({
@@ -298,7 +260,6 @@ export function evaluateOfferRiskDeterministic(parsed, rawText, existingOffers =
     });
   }
 
-  // 6. Duplicate alert signal
   if (duplicateCheck?.isDuplicate) {
     score += 24;
     flags.push({
@@ -308,31 +269,21 @@ export function evaluateOfferRiskDeterministic(parsed, rawText, existingOffers =
     });
   }
 
-  const clampedScore = Math.max(0, Math.min(100, score));
+  const riskScore = Math.max(0, Math.min(100, score));
   let riskLevel = 'Low';
-  if (clampedScore >= 70) riskLevel = 'Critical';
-  else if (clampedScore >= 45) riskLevel = 'High';
-  else if (clampedScore >= 20) riskLevel = 'Medium';
+  if (riskScore >= 70) riskLevel = 'Critical';
+  else if (riskScore >= 45) riskLevel = 'High';
+  else if (riskScore >= 20) riskLevel = 'Medium';
 
-  return {
-    riskScore: clampedScore,
-    riskLevel,
-    flags
-  };
+  return { riskScore, riskLevel, flags };
 }
 
 /**
- * Optional live AI analysis (OpenAI-compatible / Gemini / Adaption) using a
- * session-only user-supplied API key, with deterministic fallback so the app
- * remains 100% functional without network or API credentials.
+ * Analyze offer text using deterministic OCR/fraud rules plus optional session-only
+ * Live AI enrichment with safe fallback when offline or unconfigured.
  *
  * @param {object} params
- * @param {string} params.rawText - Offer letter text.
- * @param {string} [params.fileName] - Uploaded file name.
- * @param {Array<object>} [params.existingOffers] - Existing offers for duplicate check.
- * @param {string} [params.candidateEmail] - Signed-in candidate email fallback.
- * @param {object|null} [params.aiConfig] - Session-only AI key/provider config.
- * @returns {Promise<object>} Full analysis result including SHA-256 hash, fields, risk, and duplicate diagnostics.
+ * @returns {Promise<object>} Complete analysis result.
  */
 export async function analyzeOfferWithOptionalAI({
   rawText,
@@ -350,19 +301,8 @@ export async function analyzeOfferWithOptionalAI({
     parsed.offerId = generateUniqueOfferId(existingOffers.map((o) => o.offerId));
   }
 
-  const documentHash = await generateOfferHash({
-    ...parsed,
-    documentText: sanitizedText
-  });
-
-  const duplicateCheck = detectDuplicateOffer(
-    {
-      ...parsed,
-      documentHash
-    },
-    existingOffers
-  );
-
+  const documentHash = await generateOfferHash({ ...parsed, documentText: sanitizedText });
+  const duplicateCheck = detectDuplicateOffer({ ...parsed, documentHash }, existingOffers);
   const deterministicRisk = evaluateOfferRiskDeterministic(
     parsed,
     sanitizedText,
@@ -370,72 +310,20 @@ export async function analyzeOfferWithOptionalAI({
     duplicateCheck
   );
 
-  let analysisMode = 'Deterministic OCR & Fraud Engine';
-  let aiSummary =
-    deterministicRisk.flags.length === 0
+  const hasSessionKey = typeof aiConfig?.apiKey === 'string' && aiConfig.apiKey.trim().length > 0;
+  const liveAI = hasSessionKey ? await callLiveAIProvider({ parsed, aiConfig }) : null;
+
+  const analysisMode = liveAI
+    ? liveAI.mode
+    : hasSessionKey
+      ? 'Deterministic Engine (Live AI Unavailable — Safe Fallback)'
+      : 'Deterministic OCR & Fraud Engine';
+
+  const aiSummary = liveAI
+    ? liveAI.summary
+    : deterministicRisk.flags.length === 0
       ? 'No structural anomalies detected. Corporate domain, CTC arithmetic, and signatory markers align.'
       : `${deterministicRisk.flags.length} risk indicator(s) detected by deterministic audit rules.`;
-
-  const apiKey = typeof aiConfig?.apiKey === 'string' ? aiConfig.apiKey.trim() : '';
-  if (apiKey) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-      const redactedPrompt = `Analyze this recruitment offer metadata for anomalies (no PII): Company=${parsed.company}, Role=${parsed.role}, TotalCTC=${parsed.totalCtc}, Fixed=${parsed.fixedPay}, Variable=${parsed.variablePay}, HRDomain=${parsed.hrEmail.split('@')[1] || 'none'}, HasSignature=${parsed.hasSignature}. Return JSON {"summary": string}.`;
-
-      let response;
-      if (aiConfig.provider === 'gemini') {
-        const model = aiConfig.model || 'gemini-2.0-flash';
-        response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: redactedPrompt }] }]
-            })
-          }
-        );
-      } else {
-        const endpoint =
-          aiConfig.provider === 'adaption' && aiConfig.endpoint
-            ? aiConfig.endpoint
-            : aiConfig.endpoint || 'https://api.openai.com/v1/chat/completions';
-        response = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`
-          },
-          signal: controller.signal,
-          body: JSON.stringify({
-            model: aiConfig.model || 'gpt-4o-mini',
-            messages: [{ role: 'user', content: redactedPrompt }],
-            temperature: 0.1
-          })
-        });
-      }
-
-      clearTimeout(timeoutId);
-      if (response.ok) {
-        const json = await response.json();
-        const candidateText =
-          json?.choices?.[0]?.message?.content ||
-          json?.candidates?.[0]?.content?.parts?.[0]?.text ||
-          json?.summary ||
-          '';
-        if (candidateText) {
-          analysisMode = `Live AI (${aiConfig.provider || 'openai'}) + Deterministic Guardrails`;
-          aiSummary = sanitizeText(candidateText, 360);
-        }
-      } else {
-        analysisMode = 'Deterministic Engine (Live AI Unavailable — Safe Fallback)';
-      }
-    } catch {
-      analysisMode = 'Deterministic Engine (Live AI Unavailable — Safe Fallback)';
-    }
-  }
 
   return {
     fileName: sanitizeText(fileName, 140),

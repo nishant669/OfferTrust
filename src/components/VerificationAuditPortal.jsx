@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   CheckCircle2,
   FileSearch,
@@ -13,7 +13,7 @@ import { formatTimestamp, getBadgeClasses, shortHash } from '../utils/formatters
  * Module 3: Public Verify Lookup (zero PII / zero compensation leakage)
  * and Chained SHA-256 Digital Audit Trail with cryptographic integrity verification.
  */
-export function VerificationAuditPortal() {
+export const VerificationAuditPortal = memo(function VerificationAuditPortal() {
   const {
     publicVerifyOffer,
     auditTrail,
@@ -241,4 +241,4 @@ export function VerificationAuditPortal() {
       </section>
     </div>
   );
-}
+});

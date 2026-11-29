@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Building2, Clock, ShieldAlert, ShieldCheck, Shield } from 'lucide-react';
+import { memo, useMemo } from 'react';
+import { Building2, Clock, Shield, ShieldAlert, ShieldCheck } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -13,79 +13,97 @@ import {
 import { useApp } from '../context/AppContext';
 import { toLpa } from '../utils/formatters';
 
+const TARGET_ROLES = ['SDE-1', 'ML Engineer', 'Product Analyst', 'Backend Intern'];
+
 /**
  * Module 4: Transparency & Compensation Analytics Dashboard.
- * Displays strictly anonymized aggregated compensation benchmarks and placement KPIs.
+ * Aggregates anonymized verified statistics in a single O(n) pass.
  */
-export function TransparencyDashboard() {
+export const TransparencyDashboard = memo(function TransparencyDashboard() {
   const { offers, fraudReports } = useApp();
 
-  const verifiedOffers = useMemo(
-    () => offers.filter((o) => o.verificationStatus === 'Verified'),
-    [offers]
-  );
+  const {
+    verifiedCount,
+    fraudBlockedCount,
+    activeVerifiedCompanies,
+    companyChartData,
+    roleChartData
+  } = useMemo(() => {
+    const companyGroups = new Map();
+    const verifiedOrgs = new Set();
+    const roleBuckets = new Map(
+      TARGET_ROLES.map((r) => [r, { min: Infinity, max: 0, sum: 0, count: 0 }])
+    );
 
-  const companyChartData = useMemo(() => {
-    const groups = new Map();
-    for (const offer of verifiedOffers) {
-      const existing = groups.get(offer.company) || {
+    let verified = 0;
+    let flaggedOffers = 0;
+
+    for (const offer of offers) {
+      if (offer.verificationStatus === 'Rejected' || offer.isDuplicateAlert) {
+        flaggedOffers += 1;
+      }
+      if (offer.verificationStatus !== 'Verified') continue;
+
+      verified += 1;
+      if (offer.organizationVerified) verifiedOrgs.add(offer.company);
+
+      const ctc = Number(offer.totalCtc || 0);
+      const fixed = Number(offer.fixedPay || 0);
+
+      const comp = companyGroups.get(offer.company) || {
         company: offer.company,
         ctcSum: 0,
         fixedSum: 0,
         count: 0
       };
-      existing.ctcSum += Number(offer.totalCtc || 0);
-      existing.fixedSum += Number(offer.fixedPay || 0);
-      existing.count += 1;
-      groups.set(offer.company, existing);
+      comp.ctcSum += ctc;
+      comp.fixedSum += fixed;
+      comp.count += 1;
+      companyGroups.set(offer.company, comp);
+
+      const roleLower = String(offer.role || '').toLowerCase();
+      for (const targetRole of TARGET_ROLES) {
+        if (roleLower.includes(targetRole.toLowerCase())) {
+          const b = roleBuckets.get(targetRole);
+          if (ctc < b.min) b.min = ctc;
+          if (ctc > b.max) b.max = ctc;
+          b.sum += ctc;
+          b.count += 1;
+        }
+      }
     }
 
-    return Array.from(groups.values()).map((g) => ({
-      company: g.company,
-      avgCtcLpa: toLpa(g.ctcSum / g.count),
-      avgFixedLpa: toLpa(g.fixedSum / g.count)
-    }));
-  }, [verifiedOffers]);
+    let blacklistedReports = 0;
+    for (const report of fraudReports) {
+      if (report.status === 'Blacklisted') blacklistedReports += 1;
+    }
 
-  const roleChartData = useMemo(() => {
-    const targetRoles = ['SDE-1', 'ML Engineer', 'Product Analyst', 'Backend Intern'];
-    return targetRoles.map((roleName) => {
-      const matched = verifiedOffers.filter((o) =>
-        o.role.toLowerCase().includes(roleName.toLowerCase())
-      );
-      if (matched.length === 0) {
-        return { role: roleName, minLpa: 0, avgLpa: 0, maxLpa: 0 };
-      }
-      const ctcValues = matched.map((o) => Number(o.totalCtc || 0));
-      const min = Math.min(...ctcValues);
-      const max = Math.max(...ctcValues);
-      const avg = ctcValues.reduce((sum, v) => sum + v, 0) / ctcValues.length;
-      return {
-        role: roleName,
-        minLpa: toLpa(min),
-        avgLpa: toLpa(avg),
-        maxLpa: toLpa(max)
-      };
-    });
-  }, [verifiedOffers]);
-
-  const activeVerifiedCompanies = useMemo(() => {
-    const set = new Set(
-      verifiedOffers.filter((o) => o.organizationVerified).map((o) => o.company)
-    );
-    return set.size;
-  }, [verifiedOffers]);
-
-  const fraudBlockedCount = useMemo(
-    () =>
-      offers.filter((o) => o.verificationStatus === 'Rejected' || o.isDuplicateAlert).length +
-      fraudReports.filter((r) => r.status === 'Blacklisted').length,
-    [offers, fraudReports]
-  );
+    return {
+      verifiedCount: verified,
+      fraudBlockedCount: flaggedOffers + blacklistedReports,
+      activeVerifiedCompanies: verifiedOrgs.size,
+      companyChartData: Array.from(companyGroups.values()).map((g) => ({
+        company: g.company,
+        avgCtcLpa: toLpa(g.ctcSum / g.count),
+        avgFixedLpa: toLpa(g.fixedSum / g.count)
+      })),
+      roleChartData: TARGET_ROLES.map((roleName) => {
+        const b = roleBuckets.get(roleName);
+        if (!b || b.count === 0) {
+          return { role: roleName, minLpa: 0, avgLpa: 0, maxLpa: 0 };
+        }
+        return {
+          role: roleName,
+          minLpa: toLpa(b.min),
+          avgLpa: toLpa(b.sum / b.count),
+          maxLpa: toLpa(b.max)
+        };
+      })
+    };
+  }, [offers, fraudReports]);
 
   return (
     <div className="space-y-6">
-      {/* Privacy Shield Notice */}
       <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-950">
         <Shield className="mt-0.5 h-5 w-5 shrink-0 text-forest-800" aria-hidden="true" />
         <div>
@@ -98,7 +116,6 @@ export function TransparencyDashboard() {
         </div>
       </div>
 
-      {/* Admin & Placement Coordinator KPI Cards */}
       <section
         aria-label="Placement Coordinator KPIs"
         className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
@@ -108,9 +125,7 @@ export function TransparencyDashboard() {
             <span>Total Verified Offers</span>
             <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
           </div>
-          <strong className="mt-2 block text-2xl font-bold text-slate-900">
-            {verifiedOffers.length}
-          </strong>
+          <strong className="mt-2 block text-2xl font-bold text-slate-900">{verifiedCount}</strong>
           <span className="text-xs text-slate-500">SHA-256 cryptographically confirmed</span>
         </div>
 
@@ -146,7 +161,6 @@ export function TransparencyDashboard() {
         </div>
       </section>
 
-      {/* Interactive Recharts Visualizations */}
       <div className="grid gap-6 lg:grid-cols-2">
         <section
           aria-label="Verified Average CTC versus Fixed Pay across Companies"
@@ -166,8 +180,18 @@ export function TransparencyDashboard() {
                 <YAxis unit="L" tick={{ fontSize: 12, fill: '#334155' }} />
                 <Tooltip formatter={(value) => [`₹${value} LPA`, '']} />
                 <Legend />
-                <Bar dataKey="avgCtcLpa" name="Avg Total CTC (LPA)" fill="#065F46" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="avgFixedLpa" name="Avg Fixed Pay (LPA)" fill="#10B981" radius={[6, 6, 0, 0]} />
+                <Bar
+                  dataKey="avgCtcLpa"
+                  name="Avg Total CTC (LPA)"
+                  fill="#065F46"
+                  radius={[6, 6, 0, 0]}
+                />
+                <Bar
+                  dataKey="avgFixedLpa"
+                  name="Avg Fixed Pay (LPA)"
+                  fill="#10B981"
+                  radius={[6, 6, 0, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -201,4 +225,4 @@ export function TransparencyDashboard() {
       </div>
     </div>
   );
-}
+});
