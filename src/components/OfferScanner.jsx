@@ -53,6 +53,22 @@ export const OfferScanner = memo(function OfferScanner({
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    const maxBytes = 5 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      onNotify('File exceeds 5 MB security limit.', 'error');
+      return;
+    }
+
+    const lowerName = file.name.toLowerCase();
+    const validExt = ['.pdf', '.png', '.jpg', '.jpeg', '.txt'].some((ext) =>
+      lowerName.endsWith(ext)
+    );
+    if (!validExt) {
+      onNotify('Unsupported file format. Upload PDF, PNG, JPG, or TXT.', 'error');
+      return;
+    }
+
     setFileName(file.name);
 
     try {

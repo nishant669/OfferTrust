@@ -48,7 +48,7 @@ export default [
       'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       'react-refresh/only-export-components': [
         'warn',
-        { allowConstantExport: true, allowExportNames: ['useApp'] }
+        { allowConstantExport: true, allowExportNames: ['useApp', 'useToast'] }
       ]
     }
   },
@@ -63,7 +63,9 @@ export default [
         beforeEach: 'readonly',
         afterEach: 'readonly',
         vi: 'readonly',
-        globalThis: 'readonly'
+        globalThis: 'readonly',
+        File: 'readonly',
+        HTMLAnchorElement: 'readonly'
       }
     }
   }

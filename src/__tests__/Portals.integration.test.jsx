@@ -238,4 +238,44 @@ describe('VeriOffer Portals Integration & Accessibility', () => {
 
     consoleSpy.mockRestore();
   });
+
+  it('saves and clears AI Settings, validates OfferScanner file upload, and exercises HR domain & rejection flows', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Save and clear AI Settings modal
+    await user.click(screen.getByRole('button', { name: 'Open AI Settings' }));
+    const aiDialog = await screen.findByRole('dialog');
+    await user.type(within(aiDialog).getByLabelText(/Session API Key/i), 'sk-session-123');
+    await user.click(within(aiDialog).getByRole('button', { name: /Save Session Settings/i }));
+    expect(await screen.findByText(/AI Live/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Open AI Settings' }));
+    const aiDialog2 = await screen.findByRole('dialog');
+    await user.click(within(aiDialog2).getByRole('button', { name: /Clear Key/i }));
+    expect(await screen.findByText(/AI Settings/i)).toBeInTheDocument();
+
+    // Upload a valid .txt offer file into OfferScanner
+    const fileInput = screen.getByLabelText(/Upload Offer Letter/i);
+    const sampleFile = new File(
+      ['Company: Atlassian\nRole: SDE-1\nTotal CTC: INR 34,00,000'],
+      'sample_offer.txt',
+      { type: 'text/plain' }
+    );
+    await user.upload(fileInput, sampleFile);
+    expect(await screen.findByText(/sample_offer\.txt/i)).toBeInTheDocument();
+
+    // HR Portal domain check + reject pending offer with reason
+    await user.click(screen.getByRole('button', { name: 'HR / Company' }));
+    const verifyDomainBtn = await screen.findByRole('button', { name: /Verify Org Domain/i });
+    await user.click(verifyDomainBtn);
+    expect(await screen.findByText(/Corporate domain flipkart\.com verified/i)).toBeInTheDocument();
+
+    const rejectInput = screen.getByLabelText(/Mandatory reason if rejecting|Rejection reason for VO-2026-6044/i);
+    await user.type(rejectInput, 'Signature hash mismatch in HR system');
+    const pendingSection = screen.getByRole('region', { name: /Pending Verification Queue/i });
+    const rejectBtns = within(pendingSection).getAllByRole('button', { name: /Reject & Flag/i });
+    await user.click(rejectBtns[0]);
+    expect(await screen.findByText(/rejected & flagged/i)).toBeInTheDocument();
+  });
 });

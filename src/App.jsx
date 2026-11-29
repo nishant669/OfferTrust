@@ -1,5 +1,6 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
+import { useToast } from './context/ToastContext';
 import { AISettingsModal } from './components/AISettingsModal';
 import { AuthModal } from './components/AuthModal';
 import { CandidatePortal } from './components/CandidatePortal';
@@ -39,13 +40,45 @@ function PortalLoadingFallback() {
   );
 }
 
+function ToastRegion() {
+  const { toast } = useToast();
+  return (
+    <div aria-live="polite" className="pointer-events-none fixed bottom-5 right-5 z-50">
+      {toast && (
+        <div
+          role="status"
+          className={`pointer-events-auto max-w-sm rounded-xl border px-4 py-3 text-xs font-semibold shadow-lg ${
+            toast.tone === 'error'
+              ? 'border-rose-200 bg-rose-50 text-rose-900'
+              : toast.tone === 'warning'
+                ? 'border-amber-200 bg-amber-50 text-amber-900'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-950'
+          }`}
+        >
+          {toast.message}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function VeriOfferWorkspace() {
-  const { toast, resetDemoData } = useApp();
+  const { resetDemoData } = useApp();
   const [activeTab, setActiveTab] = useState('candidate');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [reportFraudOpen, setReportFraudOpen] = useState(false);
+
+  const toggleMobileMenu = useCallback(() => setMobileMenuOpen((prev) => !prev), []);
+  const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
+  const openAuth = useCallback(() => setAuthOpen(true), []);
+  const closeAuth = useCallback(() => setAuthOpen(false), []);
+  const openAISettings = useCallback(() => setAiSettingsOpen(true), []);
+  const closeAISettings = useCallback(() => setAiSettingsOpen(false), []);
+  const openReportFraud = useCallback(() => setReportFraudOpen(true), []);
+  const closeReportFraud = useCallback(() => setReportFraudOpen(false), []);
+  const handleReportSubmitted = useCallback(() => setActiveTab('blacklist'), []);
 
   const renderActiveModule = () => {
     switch (activeTab) {
@@ -58,7 +91,7 @@ function VeriOfferWorkspace() {
       case 'analytics':
         return <TransparencyDashboard />;
       case 'blacklist':
-        return <BlacklistAdminPortal onOpenReportModal={() => setReportFraudOpen(true)} />;
+        return <BlacklistAdminPortal onOpenReportModal={openReportFraud} />;
       default:
         return <CandidatePortal />;
     }
@@ -74,16 +107,16 @@ function VeriOfferWorkspace() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
+        onCloseMobile={closeMobileMenu}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar
-          onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
+          onToggleMobileMenu={toggleMobileMenu}
           onSelectTab={setActiveTab}
-          onOpenAuth={() => setAuthOpen(true)}
-          onOpenAISettings={() => setAiSettingsOpen(true)}
-          onOpenReportFraud={() => setReportFraudOpen(true)}
+          onOpenAuth={openAuth}
+          onOpenAISettings={openAISettings}
+          onOpenReportFraud={openReportFraud}
         />
 
         <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-8">
@@ -93,39 +126,14 @@ function VeriOfferWorkspace() {
         </main>
       </div>
 
-      {/* Accessible Live Toast Alert */}
-      <div aria-live="polite" className="pointer-events-none fixed bottom-5 right-5 z-50">
-        {toast && (
-          <div
-            role="status"
-            className={`pointer-events-auto max-w-sm rounded-xl border px-4 py-3 text-xs font-semibold shadow-lg ${
-              toast.tone === 'error'
-                ? 'border-rose-200 bg-rose-50 text-rose-900'
-                : toast.tone === 'warning'
-                  ? 'border-amber-200 bg-amber-50 text-amber-900'
-                  : 'border-emerald-200 bg-emerald-50 text-emerald-950'
-            }`}
-          >
-            {toast.message}
-          </div>
-        )}
-      </div>
+      <ToastRegion />
 
-      <AuthModal
-        isOpen={authOpen}
-        onClose={() => setAuthOpen(false)}
-        onSuccessRedirect={(tab) => setActiveTab(tab)}
-      />
-
-      <AISettingsModal
-        isOpen={aiSettingsOpen}
-        onClose={() => setAiSettingsOpen(false)}
-      />
-
+      <AuthModal isOpen={authOpen} onClose={closeAuth} onSuccessRedirect={setActiveTab} />
+      <AISettingsModal isOpen={aiSettingsOpen} onClose={closeAISettings} />
       <ReportFraudModal
         isOpen={reportFraudOpen}
-        onClose={() => setReportFraudOpen(false)}
-        onSubmitted={() => setActiveTab('blacklist')}
+        onClose={closeReportFraud}
+        onSubmitted={handleReportSubmitted}
       />
     </div>
   );

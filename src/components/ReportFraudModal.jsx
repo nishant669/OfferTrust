@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ShieldAlert, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
@@ -14,9 +14,11 @@ export function ReportFraudModal({ isOpen, onClose, onSubmitted }) {
   const [fraudType, setFraudType] = useState('Fake Letter');
   const [evidence, setEvidence] = useState('');
   const [attachmentName, setAttachmentName] = useState('');
+  const targetTypeRef = useRef(null);
 
   useEffect(() => {
     if (!isOpen) return undefined;
+    targetTypeRef.current?.focus();
     const onKeyDown = (e) => {
       if (e.key === 'Escape') onClose();
     };
@@ -89,6 +91,7 @@ export function ReportFraudModal({ isOpen, onClose, onSubmitted }) {
                 Target Entity Type
               </label>
               <select
+                ref={targetTypeRef}
                 id="fraud-target-type"
                 value={targetType}
                 onChange={(e) => setTargetType(e.target.value)}

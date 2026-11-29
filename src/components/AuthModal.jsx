@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LockKeyhole, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
@@ -13,9 +13,11 @@ export function AuthModal({ isOpen, onClose, onSuccessRedirect }) {
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
   const [password, setPassword] = useState('');
+  const roleSelectRef = useRef(null);
 
   useEffect(() => {
     if (!isOpen) return undefined;
+    roleSelectRef.current?.focus();
     const onKeyDown = (e) => {
       if (e.key === 'Escape') onClose();
     };
@@ -90,6 +92,7 @@ export function AuthModal({ isOpen, onClose, onSuccessRedirect }) {
               Portal Role
             </label>
             <select
+              ref={roleSelectRef}
               id="auth-role"
               value={role}
               onChange={(e) => setRole(e.target.value)}

@@ -13,6 +13,14 @@ import {
   verifyAuditChain
 } from '../utils/crypto';
 import { sanitizeEmail, sanitizeMultilineText, sanitizeText } from '../utils/sanitize';
+import {
+  downloadOfferCertificate,
+  formatINR,
+  formatTimestamp,
+  getBadgeClasses,
+  shortHash,
+  toLpa
+} from '../utils/formatters';
 import { GENESIS_HASH, INITIAL_OFFERS } from '../data/seedData';
 
 describe('Cryptographic Hashing & Audit Chain', () => {
@@ -77,6 +85,12 @@ describe('Cryptographic Hashing & Audit Chain', () => {
     const tamperedCheck = await verifyAuditChain(tampered);
     expect(tamperedCheck.valid).toBe(false);
     expect(tamperedCheck.brokenIndex).toBe(1);
+
+    // Broken link check and empty chain check
+    const brokenLinkCheck = await verifyAuditChain([e1, { ...e2, previousHash: 'wrong-prev' }]);
+    expect(brokenLinkCheck.valid).toBe(false);
+    const emptyCheck = await verifyAuditChain([]);
+    expect(emptyCheck.valid).toBe(false);
   });
 });
 
@@ -171,6 +185,80 @@ describe('AI OCR Extractor, Fraud Risk & Duplicate Engine', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it('uses live OpenAI and Gemini responses when session key succeeds', async () => {
+    const originalFetch = globalThis.fetch;
+
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: 'Live OpenAI verification complete.' } }]
+      })
+    });
+
+    try {
+      const openAiRes = await analyzeOfferWithOptionalAI({
+        rawText: SCANNER_DEMO_PRESETS.genuine.text,
+        existingOffers: INITIAL_OFFERS,
+        aiConfig: { provider: 'openai', apiKey: 'session-key-1' }
+      });
+      expect(openAiRes.analysisMode).toMatch(/Live AI \(openai\)/i);
+      expect(openAiRes.aiSummary).toContain('Live OpenAI verification complete.');
+
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: 'Live Gemini verification complete.' }] } }]
+        })
+      });
+
+      const geminiRes = await analyzeOfferWithOptionalAI({
+        rawText: SCANNER_DEMO_PRESETS.genuine.text,
+        existingOffers: INITIAL_OFFERS,
+        aiConfig: { provider: 'gemini', apiKey: 'session-key-2' }
+      });
+      expect(geminiRes.analysisMode).toMatch(/Live AI \(gemini\)/i);
+      expect(geminiRes.aiSummary).toContain('Live Gemini verification complete.');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+describe('Formatters & Certificate Export Utilities', () => {
+  it('formats INR, LPA, hashes, timestamps, badges, and exports offer certificate', () => {
+    expect(formatINR(2850000)).toContain('28,50,000');
+    expect(formatINR(2850000, true)).toBe('₹28.50 LPA');
+    expect(formatINR(0)).toBe('₹0');
+    expect(toLpa(1440000)).toBe(14.4);
+    expect(toLpa(-10)).toBe(0);
+    expect(shortHash('abcdef1234567890abcdef1234567890', 4)).toBe('abcd...7890');
+    expect(shortHash('short', 4)).toBe('short');
+    expect(formatTimestamp('')).toBe('—');
+    expect(formatTimestamp('not-a-date')).toBe('not-a-date');
+
+    expect(getBadgeClasses('Verified')).toContain('emerald');
+    expect(getBadgeClasses('Pending Verification')).toContain('amber');
+    expect(getBadgeClasses('Rejected')).toContain('rose');
+    expect(getBadgeClasses('Expired')).toContain('slate');
+
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-url');
+    URL.revokeObjectURL = vi.fn();
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    downloadOfferCertificate(INITIAL_OFFERS[0]);
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
+
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
+    clickSpy.mockRestore();
   });
 });
 

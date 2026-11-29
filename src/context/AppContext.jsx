@@ -24,15 +24,13 @@ import {
   savePlatformState,
   STORAGE_KEY
 } from '../utils/storage';
+import { ToastProvider, useToast } from './ToastContext';
 
 const AppContext = createContext(null);
 
-/**
- * Root state provider for VeriOffer managing RBAC, cryptographic offer verification,
- * consent-gated HR checks, chained SHA-256 audit logs, and fraud/appeals governance.
- */
-export function AppProvider({ children }) {
+function AppStateProvider({ children }) {
   const saved = useMemo(() => loadSavedState(), []);
+  const { showToast } = useToast();
 
   const [currentUser, setCurrentUser] = useState(saved?.currentUser || ROLE_PROFILES.candidate);
   const [offers, setOffers] = useState(saved?.offers || INITIAL_OFFERS);
@@ -43,7 +41,6 @@ export function AppProvider({ children }) {
   );
   const [auditTrail, setAuditTrail] = useState(saved?.auditTrail || []);
   const [chainVerification, setChainVerification] = useState(null);
-  const [toast, setToast] = useState(null);
 
   // Session-only AI configuration (never persisted to localStorage or source)
   const [aiConfig, setAiConfig] = useState({
@@ -71,16 +68,6 @@ export function AppProvider({ children }) {
   useEffect(() => {
     blacklistRef.current = blacklist;
   }, [blacklist]);
-
-  const showToast = useCallback((message, tone = 'success') => {
-    setToast({ id: Date.now(), message: sanitizeText(message, 220), tone });
-  }, []);
-
-  useEffect(() => {
-    if (!toast) return undefined;
-    const timer = setTimeout(() => setToast(null), 4200);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   useEffect(() => {
     let active = true;
@@ -673,7 +660,6 @@ export function AppProvider({ children }) {
       auditTrail,
       chainVerification,
       aiConfig,
-      toast,
       setAiConfig,
       showToast,
       switchRole,
@@ -708,7 +694,6 @@ export function AppProvider({ children }) {
       auditTrail,
       chainVerification,
       aiConfig,
-      toast,
       showToast,
       switchRole,
       signInUser,
@@ -733,6 +718,18 @@ export function AppProvider({ children }) {
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+/**
+ * Root state provider for VeriOffer managing RBAC, cryptographic offer verification,
+ * consent-gated HR checks, chained SHA-256 audit logs, and fraud/appeals governance.
+ */
+export function AppProvider({ children }) {
+  return (
+    <ToastProvider>
+      <AppStateProvider>{children}</AppStateProvider>
+    </ToastProvider>
+  );
 }
 
 /**

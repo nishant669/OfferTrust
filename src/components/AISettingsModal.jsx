@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Cpu, ShieldCheck, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
@@ -12,9 +12,11 @@ export function AISettingsModal({ isOpen, onClose }) {
   const [apiKey, setApiKey] = useState(aiConfig.apiKey || '');
   const [endpoint, setEndpoint] = useState(aiConfig.endpoint || '');
   const [model, setModel] = useState(aiConfig.model || '');
+  const selectRef = useRef(null);
 
   useEffect(() => {
     if (!isOpen) return undefined;
+    selectRef.current?.focus();
     const onKeyDown = (e) => {
       if (e.key === 'Escape') onClose();
     };
@@ -97,6 +99,7 @@ export function AISettingsModal({ isOpen, onClose }) {
               AI Provider Adapter
             </label>
             <select
+              ref={selectRef}
               id="ai-provider"
               value={provider}
               onChange={(e) => setProvider(e.target.value)}
